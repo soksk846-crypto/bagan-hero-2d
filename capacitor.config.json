@@ -1,0 +1,15 @@
+{
+  "appId": "com.baganhero.rpg",
+  "appName": "Bagan Hero 2D",
+  "webDir": "public",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  }
+}

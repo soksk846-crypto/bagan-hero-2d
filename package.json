@@ -1,0 +1,8 @@
+{
+  "name": "bagan-hero-2d-multiplayer",
+  "version": "10.0.0",
+  "description": "Bagan Hero 2D Online Server — Co-op + PvP 1v1 to 5v5 with Room Codes & Mobile PWA",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "express": "^4.19.2", "socket.io": "^4.7.5" }
+}

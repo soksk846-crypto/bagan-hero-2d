@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: bagan-hero-2d
+    env: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: OWNER_PIN
+        value: solo951@
