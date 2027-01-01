@@ -1,0 +1,14 @@
+{
+  "name": "ပုဂံသူရဲကောင်း 2D (Bagan Hero)",
+  "short_name": "ပုဂံသူရဲကောင်း",
+  "description": "Ancient Myanmar Bagan-era 2D Action RPG — 10 Heroes, 5-Hero Squad, 5 Shops, 100 Rooms",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0c0704",
+  "theme_color": "#1c0f08",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
