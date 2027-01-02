@@ -1,4 +1,4 @@
-const CACHE = 'bagan-hero-2d-v27.0';
+const CACHE = 'bagan-hero-2d-v27.1';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './assets/intro.mp4'];
 
 self.addEventListener('install', (e) => {
