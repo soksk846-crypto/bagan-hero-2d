@@ -6,16 +6,20 @@ const path = require('path');
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: '*' }, pingTimeout: 20000, pingInterval: 10000, transports: ['websocket', 'polling'] });
-app.use(express.json({ limit: '15mb' }));
+app.use(express.json({ limit: '25mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 const OWNER_PIN = process.env.OWNER_PIN || 'solo951@';
+const ADS_DB_PATH = path.join(__dirname, 'ads.json');
 let sponsorAds = [];
+try { const _fs = require('fs'); if (_fs.existsSync(ADS_DB_PATH)) { const _p = JSON.parse(_fs.readFileSync(ADS_DB_PATH, 'utf8')); if (Array.isArray(_p)) sponsorAds = _p; } } catch (_) {}
+function saveAdsDb() { try { require('fs').writeFileSync(ADS_DB_PATH, JSON.stringify(sponsorAds)); } catch (_) {} }
 app.get('/api/ad', (_req, res) => res.json({ ads: sponsorAds }));
 app.post('/api/ad', (req, res) => {
   const { pin, id, title, type, rewardGold, phone, link, dataUrl } = req.body || {};
   if (pin !== OWNER_PIN) return res.status(403).json({ ok: false, error: 'Invalid Owner PIN' });
   const ad = { id: id || ('ad_' + Date.now()), title: String(title || 'Sponsor Ad').slice(0, 60), type: type === 'video' ? 'video' : 'image', rewardGold: Math.max(10, Math.min(50000, Number(rewardGold) || 150)), phone: String(phone||'').trim(), link: String(link||'').trim(), dataUrl };
   sponsorAds.push(ad);
+  saveAdsDb();
   io.emit('adUpdated', { ads: sponsorAds });
   res.json({ ok: true, ads: sponsorAds });
 });
@@ -23,6 +27,7 @@ app.delete('/api/ad/:id', (req, res) => {
   const { pin } = req.body || {};
   if (pin !== OWNER_PIN) return res.status(403).json({ ok: false, error: 'Invalid Owner PIN' });
   sponsorAds = sponsorAds.filter(a => a.id !== req.params.id);
+  saveAdsDb();
   io.emit('adUpdated', { ads: sponsorAds });
   res.json({ ok: true, ads: sponsorAds });
 });
@@ -120,13 +125,13 @@ app.post('/api/referral/claim', (req, res) => {
 // ---- 9-DIGIT PLAYER ID REGISTRY, ONLINE PRESENCE & PLAY INVITES ----
 const playersById = new Map(); // playerId -> { playerId, name, role, mode, socketId }
 function broadcastPresence() {
-  io.emit('presenceUpdate', Array.from(playersById.values()).map(p => ({ playerId: p.playerId, name: p.name, role: p.role, mode: p.mode })));
+  io.emit('presenceUpdate', Array.from(playersById.values()).map(p => ({ playerId: p.playerId, name: p.name, role: p.role, mode: p.mode, avatar: p.avatar || '' })));
 }
 app.post('/api/friends/find', (req, res) => {
   const pid = String(req.body?.playerId || '').replace(/\D/g, '').slice(0, 9);
   const p = playersById.get(pid);
   if (!p) return res.json({ ok: false, error: 'Not found' });
-  res.json({ ok: true, player: { playerId: p.playerId, name: p.name, role: p.role, mode: p.mode, online: true } });
+  res.json({ ok: true, player: { playerId: p.playerId, name: p.name, role: p.role, mode: p.mode, avatar: p.avatar || '', online: true } });
 });
 
 
@@ -301,7 +306,7 @@ io.on('connection', (socket) => {
   });
 
 
-  socket.on('registerPlayer', ({ playerId, name, role, mode } = {}) => {
+  socket.on('registerPlayer', ({ playerId, name, role, mode, avatar } = {}) => {
     const pid = String(playerId || '').replace(/\D/g, '').slice(0, 9);
     if (pid.length !== 9) return;
     socket.data.playerId9 = pid;
@@ -310,6 +315,7 @@ io.on('connection', (socket) => {
       name: String(name || 'Hero').trim().slice(0, 16),
       role: HERO_CLASSES.includes(role) ? role : 'Knight',
       mode: mode === 'wifi' ? 'wifi' : 'online',
+      avatar: String(avatar || '').slice(0, 18000),
       socketId: socket.id
     });
     broadcastPresence();
@@ -339,4 +345,78 @@ io.on('connection', (socket) => {
 });
 
 const PORT = process.env.PORT || 3000;
+
+// ---- v25 OWNER LIVE GAME CONFIG & INTRO VIDEO MANAGER ----
+const GAME_CONFIG_PATH = path.join(__dirname, 'game_config.json');
+const DEFAULT_GAME_CONFIG = {
+  version: '25.0',
+  updateNotes: '',
+  announcement: '',
+  introVideoUrl: '',
+  goldMult: 1,
+  xpMult: 1,
+  enemyDmgMult: 1,
+  bossHpMult: 1,
+  gachaGoldCost: 300,
+  gachaRubyCost: 2,
+  updatedAt: 0
+};
+let liveGameConfig = { ...DEFAULT_GAME_CONFIG };
+try {
+  if (fs.existsSync(GAME_CONFIG_PATH)) {
+    liveGameConfig = { ...DEFAULT_GAME_CONFIG, ...JSON.parse(fs.readFileSync(GAME_CONFIG_PATH, 'utf8')) };
+  }
+} catch (_) {}
+
+app.get('/api/config', (req, res) => {
+  res.json({ ok: true, config: liveGameConfig });
+});
+
+app.post('/api/config', express.json({ limit: '2mb' }), (req, res) => {
+  const { pin, config } = req.body || {};
+  if (pin !== OWNER_PIN) return res.status(403).json({ ok: false, error: 'Invalid Owner PIN' });
+  liveGameConfig = { ...liveGameConfig, ...(config || {}), updatedAt: Date.now() };
+  try { fs.writeFileSync(GAME_CONFIG_PATH, JSON.stringify(liveGameConfig, null, 2)); } catch (_) {}
+  io.emit('gameConfigUpdated', { config: liveGameConfig });
+  res.json({ ok: true, config: liveGameConfig });
+});
+
+app.post('/api/intro', express.json({ limit: '22mb' }), (req, res) => {
+  const { pin, videoData } = req.body || {};
+  if (pin !== OWNER_PIN) return res.status(403).json({ ok: false, error: 'Invalid Owner PIN' });
+  if (!videoData || typeof videoData !== 'string') return res.status(400).json({ ok: false, error: 'Missing videoData' });
+  try {
+    const m = videoData.match(/^data:video\/(mp4|webm);base64,(.+)$/);
+    if (!m) return res.status(400).json({ ok: false, error: 'Unsupported video format (mp4/webm only)' });
+    const ext = m[1] === 'webm' ? 'webm' : 'mp4';
+    const assetsDir = path.join(__dirname, 'public', 'assets');
+    if (!fs.existsSync(assetsDir)) fs.mkdirSync(assetsDir, { recursive: true });
+    const fname = `custom_intro_${Date.now()}.${ext}`;
+    try {
+      for (const oldf of fs.readdirSync(assetsDir)) {
+        if (oldf.startsWith('custom_intro_')) { try { fs.unlinkSync(path.join(assetsDir, oldf)); } catch (_) {} }
+      }
+    } catch (_) {}
+    fs.writeFileSync(path.join(assetsDir, fname), Buffer.from(m[2], 'base64'));
+    const url = `/assets/${fname}`;
+    liveGameConfig = { ...liveGameConfig, introVideoUrl: url, updatedAt: Date.now() };
+    fs.writeFileSync(GAME_CONFIG_PATH, JSON.stringify(liveGameConfig, null, 2));
+    io.emit('gameConfigUpdated', { config: liveGameConfig });
+    res.json({ ok: true, url, config: liveGameConfig });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+
+// ---- v26 HEALTH CHECK & SERVER-SIDE OWNER PIN VERIFY ----
+app.get('/api/health', (req, res) => {
+  res.json({ ok: true, version: (typeof liveGameConfig !== 'undefined' ? liveGameConfig.version : '26.0'), uptime: process.uptime() });
+});
+app.post('/api/owner/verify', express.json(), (req, res) => {
+  const { pin } = req.body || {};
+  if (pin !== OWNER_PIN) return res.status(403).json({ ok: false, error: 'Invalid Owner PIN' });
+  res.json({ ok: true });
+});
+
 server.listen(PORT, '0.0.0.0', () => console.log(`Bagan Hero 2D v5.0 (Co-op + PvP 1v1-5v5) running on :${PORT}`));
